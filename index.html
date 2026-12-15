@@ -8,9 +8,11 @@
 
 <!--
   CÓMO FUNCIONA
-  - Cada foto que esté en la carpeta de Drive y tenga en su DESCRIPCIÓN la línea
-    precio=70000; categoria=Niña; tallas=4 a 16
-    aparece como producto. Las fotos sin "precio=" no se muestran (así no salen los afiches).
+  - Se leen la carpeta principal y todas sus subcarpetas.
+  - Toda foto aparece. Su precio sale de su DESCRIPCIÓN "precio=70000; ..." o, si no tiene,
+    de la DESCRIPCIÓN de su subcarpeta. Sin precio dice "Consultar precio".
+  - La página se actualiza sola cada 5 minutos y al abrirla.
+  - La categoría sale del nombre de la subcarpeta, salvo que se indique categoria= en la descripción.
   - El nombre del producto sale del nombre del archivo (ej. "Jeans de niña.jpg").
     Si quieres otro nombre, agrega nombre=Jeans de niña en la descripción.
   - Cada vez que alguien abre la página, lee la carpeta: lo que agregues en Drive aparece solo.
@@ -18,7 +20,7 @@
     DRIVE_API_KEY debe tener una clave de Google Drive API activa.
 -->
 <script>
-const DRIVE_FOLDER_ID = "1jJfIE7TiDRU3dZNMBHON16OAwC_ftELb";
+const DRIVE_FOLDER_ID = "1a9ivCdvVqWKAJohKa4Y9Xv3i6x4PLRCU";
 const DRIVE_API_KEY = ""; // pega aquí tu clave de API de Google (ver instrucciones)
 const WHATSAPP = "573124577749";
 const TIENDA = "ChiquiGanga Premium";
@@ -47,35 +49,53 @@ function nombreDesdeArchivo(nombre) {
   return nombre.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
 }
 
-async function leerCarpetaDrive() {
-  const q = `'${DRIVE_FOLDER_ID}' in parents and trashed = false and mimeType contains 'image/'`;
-  const archivos = [];
+async function listarHijos(carpetaId) {
+  const hijos = [];
   let pageToken = "";
   do {
     const url = "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({
-      q, key: DRIVE_API_KEY, pageSize: "1000",
-      fields: "nextPageToken,files(id,name,description,modifiedTime)",
+      q: `'${carpetaId}' in parents and trashed = false`,
+      key: DRIVE_API_KEY, pageSize: "1000",
+      fields: "nextPageToken,files(id,name,mimeType,description)",
       orderBy: "name", ...(pageToken ? { pageToken } : {})
     });
     const r = await fetch(url, { cache: "no-store" });
     if (!r.ok) throw new Error("Drive respondió " + r.status);
     const j = await r.json();
-    archivos.push(...(j.files || []));
+    hijos.push(...(j.files || []));
     pageToken = j.nextPageToken || "";
   } while (pageToken);
+  return hijos;
+}
 
-  return archivos.map(f => {
-    const d = parsearDescripcion(f.description);
-    if (!d.precio) return null; // solo fotos con precio en la descripción
-    return {
-      categoria: d.categoria || "Otros",
-      nombre: d.nombre || nombreDesdeArchivo(f.name),
-      precio: d.precio,
+// Recorre la carpeta y todas sus subcarpetas. Cada foto hereda el precio de su
+// carpeta (descripción de la carpeta) y puede sobrescribirlo con la suya.
+async function recorrer(carpetaId, datosCarpeta, categoriaCarpeta, acumulado) {
+  const hijos = await listarHijos(carpetaId);
+  const fotos = hijos.filter(f => f.mimeType && f.mimeType.startsWith("image/"));
+  const carpetas = hijos.filter(f => f.mimeType === "application/vnd.google-apps.folder");
+
+  fotos.forEach((f, i) => {
+    const d = { ...datosCarpeta, ...parsearDescripcion(f.description) };
+    acumulado.push({
+      categoria: d.categoria || categoriaCarpeta || "Otros",
+      nombre: d.nombre || `${categoriaCarpeta || "Producto"} ${i + 1}`,
+      precio: Number(String(d.precio || "").replace(/[^\d]/g, "")) || 0,
       tallas: d.tallas || "4 a 16",
       imagen: `https://drive.google.com/thumbnail?id=${f.id}&sz=w1000`,
       activo: d.activo || "SI"
-    };
-  }).filter(Boolean);
+    });
+  });
+
+  for (const c of carpetas) {
+    const datosSub = { ...datosCarpeta, ...parsearDescripcion(c.description) };
+    await recorrer(c.id, datosSub, c.name, acumulado);
+  }
+  return acumulado;
+}
+
+async function leerCarpetaDrive() {
+  return recorrer(DRIVE_FOLDER_ID, {}, "", []);
 }
 
 function normalizar(p) {
@@ -90,7 +110,8 @@ function normalizar(p) {
 }
 
 const COP = n => "$" + n.toLocaleString("es-CO");
-const waLink = p => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hola, me interesa " + p.nombre + " (" + COP(p.precio) + "). ¿Tienen disponibilidad?")}`;
+const precioTexto = p => p.precio ? COP(p.precio) : "Consultar precio";
+const waLink = p => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hola, me interesa " + p.nombre + (p.precio ? " (" + COP(p.precio) + ")" : "") + ". ¿Tienen disponibilidad?")}`;
 </script>
 <style>
   :root {
@@ -188,7 +209,7 @@ function render() {
       <div class="body">
         <span class="cat">${p.categoria}</span>
         <span class="nombre"></span>
-        <span class="precio">${COP(p.precio)}</span>
+        <span class="precio">${precioTexto(p)}</span>
         <span class="tallas">Tallas: ${p.tallas || "consultar"}</span>
         <a class="btn" target="_blank" rel="noopener" href="${waLink(p)}">Consultar disponibilidad</a>
       </div>`;
@@ -234,6 +255,8 @@ document.getElementById("ciudad").textContent = CIUDAD;
 document.getElementById("wa-top").href = `https://wa.me/${WHATSAPP}`;
 document.getElementById("wa-foot").href = `https://wa.me/${WHATSAPP}`;
 cargar();
+// Vuelve a leer la carpeta cada 5 minutos: las fotos nuevas o borradas se actualizan solas.
+setInterval(cargar, 5 * 60 * 1000);
 </script>
 </body>
 </html>
