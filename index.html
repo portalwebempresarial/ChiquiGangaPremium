@@ -1,23 +1,25 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ChiquiGanga Premium · Catálogo</title>
-<meta name="claude:search" content="Catálogo en línea de ChiquiGanga Premium, tienda de ropa infantil en Quibdó, Chocó. Muestra prendas de niña y niño con precio y tallas, y permite consultar disponibilidad por WhatsApp. Los productos se cargan desde una hoja de cálculo para actualizar referencias sin tocar el código.">
+<meta name="claude:search" content="Catálogo en línea de ChiquiGanga Premium, tienda de ropa infantil en Quibdó, Chocó. Muestra prendas de niña y niño con precio y tallas, y permite consultar disponibilidad por WhatsApp. Los productos se cargan desde una carpeta de Google Drive, así que las fotos nuevas aparecen solas.">
 
 <!--
-  CONFIGURACIÓN
-  1) En Google Drive crea una hoja de cálculo (Google Sheets) con las columnas:
-       categoria | nombre | precio | tallas | imagen | activo
-     (activo = SI para mostrar el producto; imagen = nombre de archivo en img/ o una URL)
-  2) Archivo > Compartir > Publicar en la web > elige la hoja > formato CSV > Publicar.
-  3) Copia el enlace que termina en output=csv y pégalo en SHEET_CSV_URL.
-  Si la URL está vacía o no carga, la página muestra los productos de respaldo de abajo.
+  CÓMO FUNCIONA
+  - Cada foto que esté en la carpeta de Drive y tenga en su DESCRIPCIÓN la línea
+    precio=70000; categoria=Niña; tallas=4 a 16
+    aparece como producto. Las fotos sin "precio=" no se muestran (así no salen los afiches).
+  - El nombre del producto sale del nombre del archivo (ej. "Jeans de niña.jpg").
+    Si quieres otro nombre, agrega nombre=Jeans de niña en la descripción.
+  - Cada vez que alguien abre la página, lee la carpeta: lo que agregues en Drive aparece solo.
+  - Requisitos: la carpeta debe estar en "Cualquier persona con el enlace (lector)" y
+    DRIVE_API_KEY debe tener una clave de Google Drive API activa.
 -->
 <script>
-const SHEET_CSV_URL = "";
+const DRIVE_FOLDER_ID = "1jJfIE7TiDRU3dZNMBHON16OAwC_ftELb";
+const DRIVE_API_KEY = ""; // pega aquí tu clave de API de Google (ver instrucciones)
 const WHATSAPP = "573124577749";
 const TIENDA = "ChiquiGanga Premium";
 const CIUDAD = "Quibdó, Chocó";
@@ -32,29 +34,48 @@ const RESPALDO = [
   { categoria: "Niño", nombre: "Camiseta de niño", precio: 50000, tallas: "4 a 16", imagen: "img/camiseta.jpg", activo: "SI" }
 ];
 
-function parseCSV(text) {
-  const rows = [];
-  let row = [], field = "", inQ = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inQ) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') inQ = false;
-      else field += c;
-    } else if (c === '"') inQ = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(field); rows.push(row); row = []; field = "";
-    } else field += c;
-  }
-  if (field || row.length) { row.push(field); rows.push(row); }
-  const head = (rows.shift() || []).map(h => h.trim().toLowerCase());
-  return rows.filter(r => r.some(x => x.trim())).map(r => {
-    const o = {};
-    head.forEach((h, idx) => o[h] = (r[idx] || "").trim());
-    return o;
+function parsearDescripcion(texto) {
+  const o = {};
+  String(texto || "").split(/[;\n]/).forEach(par => {
+    const i = par.indexOf("=");
+    if (i > 0) o[par.slice(0, i).trim().toLowerCase()] = par.slice(i + 1).trim();
   });
+  return o;
+}
+
+function nombreDesdeArchivo(nombre) {
+  return nombre.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
+}
+
+async function leerCarpetaDrive() {
+  const q = `'${DRIVE_FOLDER_ID}' in parents and trashed = false and mimeType contains 'image/'`;
+  const archivos = [];
+  let pageToken = "";
+  do {
+    const url = "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({
+      q, key: DRIVE_API_KEY, pageSize: "1000",
+      fields: "nextPageToken,files(id,name,description,modifiedTime)",
+      orderBy: "name", ...(pageToken ? { pageToken } : {})
+    });
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("Drive respondió " + r.status);
+    const j = await r.json();
+    archivos.push(...(j.files || []));
+    pageToken = j.nextPageToken || "";
+  } while (pageToken);
+
+  return archivos.map(f => {
+    const d = parsearDescripcion(f.description);
+    if (!d.precio) return null; // solo fotos con precio en la descripción
+    return {
+      categoria: d.categoria || "Otros",
+      nombre: d.nombre || nombreDesdeArchivo(f.name),
+      precio: d.precio,
+      tallas: d.tallas || "4 a 16",
+      imagen: `https://drive.google.com/thumbnail?id=${f.id}&sz=w1000`,
+      activo: d.activo || "SI"
+    };
+  }).filter(Boolean);
 }
 
 function normalizar(p) {
@@ -192,16 +213,17 @@ function pintarFiltros() {
 async function cargar() {
   let datos = RESPALDO;
   let aviso = "";
-  if (SHEET_CSV_URL) {
+  if (DRIVE_API_KEY) {
     try {
-      const r = await fetch(SHEET_CSV_URL, { cache: "no-store" });
-      if (!r.ok) throw new Error(r.status);
-      datos = parseCSV(await r.text()).map(normalizar);
+      datos = await leerCarpetaDrive();
+      if (!datos.length) aviso = "Aún no hay productos con precio en la carpeta de Drive.";
     } catch (e) {
-      aviso = "No se pudo leer la hoja de productos; se muestra el catálogo de respaldo.";
+      aviso = "No se pudo leer la carpeta de Drive (" + e.message + "). Se muestra el catálogo de respaldo.";
     }
+  } else {
+    aviso = "Catálogo de respaldo: falta configurar DRIVE_API_KEY.";
   }
-  productos = (Array.isArray(datos) ? datos : []).map(normalizar).filter(p => p.activo && p.nombre);
+  productos = datos.map(normalizar).filter(p => p.activo && p.nombre);
   document.getElementById("aviso").textContent = aviso;
   pintarFiltros();
   render();
