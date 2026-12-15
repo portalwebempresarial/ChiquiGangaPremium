@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ChiquiGanga Premium · Catálogo</title>
-<meta name="claude:search" content="Catálogo en línea de ChiquiGanga Premium, tienda de ropa infantil en Quibdó, Chocó. Muestra prendas de niña y niño con precio y tallas, y permite consultar disponibilidad por WhatsApp. Los productos se cargan desde una carpeta de Google Drive, así que las fotos nuevas aparecen solas.">
+<meta name="claude:search" content="Catálogo en línea de ChiquiGanga Premium, tienda de ropa infantil. Muestra prendas de niña y niño con precio y tallas, y permite consultar disponibilidad por WhatsApp. Los productos se cargan desde una carpeta de Google Drive, así que las fotos nuevas aparecen solas.">
 
 <!--
   CÓMO FUNCIONA
@@ -24,7 +24,6 @@ const DRIVE_FOLDER_ID = "1a9ivCdvVqWKAJohKa4Y9Xv3i6x4PLRCU";
 const DRIVE_API_KEY = "AIzaSyCUeCjYoKl43hB5tebOTIF6pPm5kD58oVY";
 const WHATSAPP = "573124577749";
 const TIENDA = "ChiquiGanga Premium";
-const CIUDAD = "Quibdó, Chocó";
 
 const RESPALDO = [
   { categoria: "Niña", nombre: "Pechera de niña", precio: 70000, tallas: "4 a 16", imagen: "img/pechera.jpg", activo: "SI" },
@@ -183,7 +182,6 @@ const waLink = p => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hola, 
 
 <footer>
   <div class="wrap foot">
-    <span>📍 <span id="ciudad"></span></span>
     <a id="wa-foot" target="_blank" rel="noopener">WhatsApp 312 457 7749</a>
   </div>
 </footer>
@@ -251,7 +249,6 @@ async function cargar() {
 }
 
 document.getElementById("marca").textContent = TIENDA;
-document.getElementById("ciudad").textContent = CIUDAD;
 document.getElementById("wa-top").href = `https://wa.me/${WHATSAPP}`;
 document.getElementById("wa-foot").href = `https://wa.me/${WHATSAPP}`;
 cargar();
