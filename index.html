@@ -1,1 +1,217 @@
 
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChiquiGanga Premium · Catálogo</title>
+<meta name="claude:search" content="Catálogo en línea de ChiquiGanga Premium, tienda de ropa infantil en Quibdó, Chocó. Muestra prendas de niña y niño con precio y tallas, y permite consultar disponibilidad por WhatsApp. Los productos se cargan desde una hoja de cálculo para actualizar referencias sin tocar el código.">
+
+<!--
+  CONFIGURACIÓN
+  1) En Google Drive crea una hoja de cálculo (Google Sheets) con las columnas:
+       categoria | nombre | precio | tallas | imagen | activo
+     (activo = SI para mostrar el producto; imagen = nombre de archivo en img/ o una URL)
+  2) Archivo > Compartir > Publicar en la web > elige la hoja > formato CSV > Publicar.
+  3) Copia el enlace que termina en output=csv y pégalo en SHEET_CSV_URL.
+  Si la URL está vacía o no carga, la página muestra los productos de respaldo de abajo.
+-->
+<script>
+const SHEET_CSV_URL = "";
+const WHATSAPP = "573124577749";
+const TIENDA = "ChiquiGanga Premium";
+const CIUDAD = "Quibdó, Chocó";
+
+const RESPALDO = [
+  { categoria: "Niña", nombre: "Pechera de niña", precio: 70000, tallas: "4 a 16", imagen: "img/pechera.jpg", activo: "SI" },
+  { categoria: "Niña", nombre: "Bermuda de niña", precio: 55000, tallas: "4 a 16", imagen: "img/bermuda.jpg", activo: "SI" },
+  { categoria: "Niña", nombre: "Jeans de niña", precio: 70000, tallas: "4 a 16", imagen: "img/jeans.jpg", activo: "SI" },
+  { categoria: "Niña", nombre: "Short de niña", precio: 55000, tallas: "4 a 16", imagen: "img/short.jpg", activo: "SI" },
+  { categoria: "Niña", nombre: "Falda short", precio: 60000, tallas: "4 a 16", imagen: "img/falda.jpg", activo: "SI" },
+  { categoria: "Niña", nombre: "Torero de niña", precio: 65000, tallas: "4 a 16", imagen: "img/torero.jpg", activo: "SI" },
+  { categoria: "Niño", nombre: "Camiseta de niño", precio: 50000, tallas: "4 a 16", imagen: "img/camiseta.jpg", activo: "SI" }
+];
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = "", inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') inQ = false;
+      else field += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); rows.push(row); row = []; field = "";
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase());
+  return rows.filter(r => r.some(x => x.trim())).map(r => {
+    const o = {};
+    head.forEach((h, idx) => o[h] = (r[idx] || "").trim());
+    return o;
+  });
+}
+
+function normalizar(p) {
+  return {
+    categoria: p.categoria || "Otros",
+    nombre: p.nombre || "",
+    precio: Number(String(p.precio).replace(/[^\d]/g, "")) || 0,
+    tallas: p.tallas || "",
+    imagen: p.imagen || "",
+    activo: String(p.activo || "SI").toUpperCase() !== "NO"
+  };
+}
+
+const COP = n => "$" + n.toLocaleString("es-CO");
+const waLink = p => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hola, me interesa " + p.nombre + " (" + COP(p.precio) + "). ¿Tienen disponibilidad?")}`;
+</script>
+<style>
+  :root {
+    --azul: #0d3b7a; --azul-osc: #082758; --amarillo: #ffc927;
+    --teal: #2bc4c4; --rosa: #ff5fa2; --crema: #fff6ec; --blanco: #ffffff; --texto: #1d2b4a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--crema); color: var(--texto); }
+  header { background: var(--blanco); border-bottom: 4px solid var(--amarillo); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; flex-wrap: wrap; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--azul); }
+  .logo-circle { width: 52px; height: 52px; border-radius: 50%; border: 3px solid var(--teal); display: grid; place-items: center; background: var(--blanco); font-size: 22px; }
+  .logo small { display: block; font-size: 11px; letter-spacing: 3px; color: var(--texto); font-family: Georgia, serif; font-weight: 400; }
+  .logo strong { font-size: 20px; }
+  .wa-top { background: var(--azul); color: #fff; text-decoration: none; padding: 10px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; }
+  .hero { background: linear-gradient(120deg, var(--azul) 0%, #1c5aa8 100%); color: #fff; padding: 36px 0; text-align: center; position: relative; overflow: hidden; }
+  .hero h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 38px); }
+  .hero p { margin: 0; opacity: .92; }
+  .badge { display: inline-block; margin-top: 16px; background: var(--amarillo); color: var(--azul-osc); padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; }
+  .filtros { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 26px 0 8px; }
+  .chip { border: 2px solid var(--azul); background: transparent; color: var(--azul); padding: 8px 16px; border-radius: 999px; font-weight: 700; cursor: pointer; }
+  .chip.on { background: var(--azul); color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; padding: 18px 0 30px; }
+  .card { background: var(--blanco); border-radius: 18px; overflow: hidden; box-shadow: 0 6px 18px rgba(13,59,122,.10); display: flex; flex-direction: column; }
+  .card .img { aspect-ratio: 4 / 4.2; background: #f4f7fb; display: grid; place-items: center; overflow: hidden; }
+  .card .img img { width: 100%; height: 100%; object-fit: contain; }
+  .card .img .sin { color: #8a97ad; font-size: 14px; }
+  .card .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .cat { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--rosa); }
+  .nombre { font-weight: 800; font-size: 17px; color: var(--azul); }
+  .precio { display: inline-block; align-self: flex-start; background: var(--amarillo); color: var(--azul-osc); font-weight: 900; padding: 4px 12px; border-radius: 999px; font-size: 18px; }
+  .tallas { font-size: 13px; color: #55647f; }
+  .btn { margin-top: auto; display: block; text-align: center; background: #25d366; color: #fff; text-decoration: none; font-weight: 800; padding: 11px; border-radius: 12px; }
+  .vacio { text-align: center; padding: 40px 0; color: #55647f; }
+  .aviso { text-align: center; font-size: 14px; color: #55647f; padding: 0 0 8px; }
+  footer { background: var(--azul-osc); color: #fff; padding: 26px 0; margin-top: 10px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .foot a { color: var(--amarillo); font-weight: 800; text-decoration: none; }
+  .foot span { opacity: .9; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="logo">
+      <div class="logo-circle">👚</div>
+      <div><small>PREMIUM</small><strong id="marca"></strong></div>
+    </div>
+    <a class="wa-top" id="wa-top" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <h1>Moda, confort y estilo para todos los días</h1>
+    <p>Ropa infantil con calidad, estilo y mucha alegría · Tallas de 4 a 16</p>
+    <span class="badge">Pregunta por disponibilidad de tallas y modelos</span>
+  </div>
+</section>
+
+<main class="wrap">
+  <div class="filtros" id="filtros"></div>
+  <p class="aviso" id="aviso"></p>
+  <div class="grid" id="grid"></div>
+  <p class="vacio" id="vacio" hidden>No hay productos disponibles en esta categoría por ahora.</p>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span>📍 <span id="ciudad"></span></span>
+    <a id="wa-foot" target="_blank" rel="noopener">WhatsApp 312 457 7749</a>
+  </div>
+</footer>
+
+<script>
+let productos = [];
+let filtro = "Todas";
+
+function render() {
+  const grid = document.getElementById("grid");
+  const vacio = document.getElementById("vacio");
+  const lista = productos.filter(p => filtro === "Todas" || p.categoria === filtro);
+  grid.innerHTML = "";
+  vacio.hidden = lista.length > 0;
+  lista.forEach(p => {
+    const card = document.createElement("article");
+    card.className = "card";
+    const img = p.imagen
+      ? `<img src="${p.imagen}" alt="${p.nombre}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'sin',textContent:'Foto próximamente'}))">`
+      : `<span class="sin">Foto próximamente</span>`;
+    card.innerHTML = `
+      <div class="img">${img}</div>
+      <div class="body">
+        <span class="cat">${p.categoria}</span>
+        <span class="nombre"></span>
+        <span class="precio">${COP(p.precio)}</span>
+        <span class="tallas">Tallas: ${p.tallas || "consultar"}</span>
+        <a class="btn" target="_blank" rel="noopener" href="${waLink(p)}">Consultar disponibilidad</a>
+      </div>`;
+    card.querySelector(".nombre").textContent = p.nombre;
+    grid.appendChild(card);
+  });
+}
+
+function pintarFiltros() {
+  const cats = ["Todas", ...new Set(productos.map(p => p.categoria))];
+  const cont = document.getElementById("filtros");
+  cont.innerHTML = "";
+  cats.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "chip" + (c === filtro ? " on" : "");
+    b.textContent = c;
+    b.onclick = () => { filtro = c; pintarFiltros(); render(); };
+    cont.appendChild(b);
+  });
+}
+
+async function cargar() {
+  let datos = RESPALDO;
+  let aviso = "";
+  if (SHEET_CSV_URL) {
+    try {
+      const r = await fetch(SHEET_CSV_URL, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      datos = parseCSV(await r.text()).map(normalizar);
+    } catch (e) {
+      aviso = "No se pudo leer la hoja de productos; se muestra el catálogo de respaldo.";
+    }
+  }
+  productos = (Array.isArray(datos) ? datos : []).map(normalizar).filter(p => p.activo && p.nombre);
+  document.getElementById("aviso").textContent = aviso;
+  pintarFiltros();
+  render();
+}
+
+document.getElementById("marca").textContent = TIENDA;
+document.getElementById("ciudad").textContent = CIUDAD;
+document.getElementById("wa-top").href = `https://wa.me/${WHATSAPP}`;
+document.getElementById("wa-foot").href = `https://wa.me/${WHATSAPP}`;
+cargar();
+</script>
+</body>
+</html>
